@@ -988,8 +988,9 @@ class MusicBookPlayer
   detectCurrentPage()
   {
     // Find all pages for current audio source
+    let src = this.mep.src || this.mep.currentSrc;
     let cp = this.pages.filter( ({audio}) => 
-      audio==this.mep.currentSrc
+      audio==src
     );
 
     // No page for current audio source -> error
