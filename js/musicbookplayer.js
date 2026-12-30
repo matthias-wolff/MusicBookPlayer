@@ -17,6 +17,7 @@ $(function()
     features          : ['playpause','current','progress','duration'],
     startVolume       : 1,
     autoRewind        : false,
+    enableKeyboard    : false,
     success: function(media,node) 
     {
       MusicBookPlayer.getInstance().initialize();
@@ -425,6 +426,9 @@ class MusicBookPlayer
     document.getElementById('content').addEventListener('scroll',
         MusicBookPlayer.handleScrollEvent.debounce(200)
       );
+    document.addEventListener('keydown',
+        MusicBookPlayer.handleKeyDownEvent
+      );
     
     // TODO: Replace click event handler in mediaelement-and-player.min.js:1652 (see bug #5)
     
@@ -809,6 +813,44 @@ class MusicBookPlayer
       this.goto(this.currentPid+1,play);
   }
 
+  /**
+   * Toggles audio playback between play and pause.
+   * @public
+   */
+  playPause()
+  {
+    if (!this.mep || this.currentPid<0 || this.currentPid>=this.pages.length)
+      return;
+    if (this.mep.paused || this.mep.ended)
+    {
+      this.mep.play();
+      this.fixTogglePlayPauseButton(false);
+    }
+    else
+    {
+      this.mep.pause();
+      this.fixTogglePlayPauseButton(true);
+    }
+    this.updateUI();
+  }
+
+  /**
+   * Stops audio playback and rewinds to the beginning of the current page.
+   * @public
+   */
+  stop()
+  {
+    if (!this.mep || this.currentPid<0 || this.currentPid>=this.pages.length)
+      return;
+    if (!this.mep.paused)
+      this.mep.pause();
+    let ptoffs = this.pages[this.currentPid].ptoffs;
+    if (!ptoffs) ptoffs = 0;
+    this.mep.setCurrentTime(ptoffs);
+    this.fixTogglePlayPauseButton(true);
+    this.updateUI();
+  }
+
   // -- Music Book Helpers --
 
   /**
@@ -954,6 +996,89 @@ class MusicBookPlayer
     if (pid==mbp.tocPid)                                                       // Scrolled to contents page
       return;                                                                  //   Do nothing
     mbp.goto(pid);                                                             // Change page
+  }
+
+  /**
+   * Document keydown event handler for keyboard shortcuts.
+   * @protected
+   * 
+   * @param {KeyboardEvent} event - Keyboard event
+   */
+  static handleKeyDownEvent(event)
+  {
+    if (!event || event.defaultPrevented || event.repeat)
+      return;
+    if (event.ctrlKey || event.altKey || event.metaKey)
+      return;
+    let target = event.target;
+    if (target && (
+      target.tagName=='INPUT'    ||
+      target.tagName=='TEXTAREA' ||
+      target.tagName=='SELECT'   ||
+      target.isContentEditable
+    ))
+      return;
+
+    let mbp = undefined;
+    try
+    {
+      mbp = MusicBookPlayer.getInstance();
+    }
+    catch (e)
+    {
+      return;
+    }
+    if (!mbp.mep || mbp.currentPid<0 || mbp.currentPid>=mbp.pages.length)
+      return;
+
+    let key     = event.key || '';
+    let code    = event.code || '';
+    let keyCode = event.keyCode;
+
+    if (key==' ' || code=='Space' || keyCode==32 ||
+        key=='MediaPlayPause' || keyCode==179)
+    {
+      event.preventDefault();
+      mbp.playPause();
+    }
+    else if (key=='MediaPlay')
+    {
+      event.preventDefault();
+      if (mbp.mep.paused || mbp.mep.ended)
+        mbp.playPause();
+    }
+    else if (key=='MediaPause')
+    {
+      event.preventDefault();
+      if (!mbp.mep.paused)
+        mbp.playPause();
+    }
+    else if (key=='MediaStop' || keyCode==178)
+    {
+      event.preventDefault();
+      mbp.stop();
+    }
+    else if (key=='ArrowRight' || key=='Right' || keyCode==39 ||
+             key=='MediaTrackNext' || keyCode==176)
+    {
+      event.preventDefault();
+      mbp.next();
+    }
+    else if (key=='ArrowLeft' || key=='Left' || keyCode==37 ||
+             key=='MediaTrackPrevious' || keyCode==177)
+    {
+      event.preventDefault();
+      mbp.prev();
+    }
+    else if (key=='Escape' || key=='Esc' || keyCode==27)
+    {
+      event.preventDefault();
+      let credits = document.getElementById('credits');
+      if (credits && credits.style.visibility=='visible')
+        mbp.showCredits(false);
+      else
+        mbp.gotoToc();
+    }
   }  
 
   /**
